@@ -51,6 +51,7 @@
 
 ### Giai đoạn 5: Đối soát Bug thực tế & Hoàn thiện CI/CD
 - **Debug thực tế:** lần chạy Selenium đầu, lớp `BookSeleniumTest` mất ~315 s dù từng test chỉ 1–3 s → AI đọc thời gian từng testcase trong `TEST-*.xml`, kết luận chậm ở bước khởi tạo (tải chromedriver lần đầu); chạy lại cả bộ còn 36 s.
+- **Debug CI (stack trace/log → AI phân tích):** lần push đầu, job `selenium` đỏ ngay bước *Start AppServer*; log lặp lại `WARNING: Servlet [jsp] is currently unavailable`. AI phân tích: `mvn exec:java` chạy app **chung JVM với Maven** (classloader riêng của plugin) nên Jasper không khởi tạo được servlet JSP → `/login` không bao giờ trả 200. Cách sửa: lấy classpath bằng `dependency:build-classpath` rồi chạy `java -cp ... com.demo.AppServer` ở JVM riêng. Đã thử trên máy (`/login` = 200, Selenium 12/13 như mong đợi) trước khi push lại.
 - **GitHub Actions** (`.github/workflows/tests.yml`):
 
   | Phần | Giải thích |
@@ -58,7 +59,7 @@
   | `on: push / pull_request / workflow_dispatch` | Tự chạy khi push/PR vào `main`; chạy tay được với tùy chọn `smoke_only` |
   | `setup-java` + `cache: maven` | JDK 17 Temurin, cache thư viện Maven |
   | Job `testng-smoke` | `mvn test -Ptestng -Dgroups=smoke` |
-  | Job `selenium` | Khởi chạy nền `AppServer` (`mvn exec:java &`), chờ cổng 8080 mở, rồi `mvn test -Pselenium -Dheadless=true` (Chrome `--headless=new`) |
+  | Job `selenium` | Khởi chạy nền `AppServer` bằng JVM riêng (`java -cp target/classes:<classpath> com.demo.AppServer &`), chờ `/login` trả 200, rồi `mvn test -Pselenium -Dheadless=true` (Chrome `--headless=new`) |
   | `if: always()` + `upload-artifact@v4` | Luôn upload `target/surefire-reports`, `target/extent-reports`, `target/screenshots` kể cả khi test fail |
 
 - **Các bug phát hiện được (Fail đúng theo `BUSINESS_RULES.md`):**

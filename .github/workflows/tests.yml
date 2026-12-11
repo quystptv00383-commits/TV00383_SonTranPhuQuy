@@ -85,12 +85,13 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
-      - name: Build
-        run: mvn -B -q compile
-      # Khoi chay nen AppServer (Embedded Tomcat :8080) roi cho san sang
+      - name: Build + lay classpath
+        run: mvn -B -q compile dependency:build-classpath -Dmdep.outputFile=cp.txt -Dmdep.includeScope=runtime
+      # Khoi chay nen AppServer (Embedded Tomcat :8080) bang JVM rieng roi cho san sang.
+      # Khong dung "mvn exec:java": chay chung JVM voi Maven lam Jasper loi "Servlet [jsp] is currently unavailable".
       - name: Start AppServer (background)
         run: |
-          nohup mvn -B -q exec:java > appserver.log 2>&1 &
+          nohup java -cp "target/classes:$(cat cp.txt)" com.demo.AppServer > appserver.log 2>&1 &
           for i in $(seq 1 60); do
             curl -sf http://localhost:8080/login > /dev/null && echo "AppServer ready" && exit 0
             sleep 2
